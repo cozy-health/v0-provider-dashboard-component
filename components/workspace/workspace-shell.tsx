@@ -39,7 +39,7 @@ function WorkspaceShellBody({ audience, context, name, navigation, accountAction
     return () => { window.removeEventListener('resize', revealActiveItem); document.removeEventListener('toggle', revealActiveItem, true) }
   }, [context, open, preferences.value.sidebar_collapsed])
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase() || "CH"
-  const brand = <div className="workspace-brand"><span className="workspace-brand-mark"><Image src="/images/cozy-logo.png" alt="Cozy Health" width={34} height={34} /></span><div><strong>Cozy Health</strong><span>{audience}</span></div></div>
+  const brand = <div className="workspace-brand"><span className="workspace-brand-mark"><Image src="/images/cozy-logo.svg" alt="Cozy Health" width={34} height={34} /></span><div><strong>Cozy Health</strong><span>{audience}</span></div></div>
   const account = <div className="workspace-account"><span className="workspace-avatar" aria-hidden="true">{initials}</span><div className="min-w-0 flex-1"><p className="truncate font-medium" title={name}>{name}</p><p className="workspace-account-caption">{audience}</p></div>{accountAction}</div>
   const links = <div className="workspace-navigation" onClick={close}>{navigation}</div>
   return <div className="workspace-app" data-layout={preferences.value.layout} data-density={preferences.value.density} data-sidebar={preferences.value.sidebar_collapsed ? "collapsed" : "expanded"}>
