@@ -11,26 +11,42 @@ jobs:
     name: Dashboard release checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      suites: ${{ steps.scope.outputs.suites }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select affected checks
+        id: scope
+        run: node scripts/ci-test-scope.mjs
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.mode != 'docs'
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
+        if: steps.scope.outputs.mode != 'docs'
       - run: npm run typecheck
-      - run: npm test
+        if: steps.scope.outputs.mode != 'docs'
+      - name: Run selected unit checks
+        if: steps.scope.outputs.mode != 'docs'
+        run: node scripts/run-unit-scope.mjs
       - run: npm run build
+        if: steps.scope.outputs.mode != 'docs'
         env:
           COZY_DEPLOYMENT_ENV: production
   browser-contracts:
+    needs: web
+    if: needs.web.outputs.mode != 'docs'
     name: ${{ matrix.suite }} browser contracts
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        suite: [admin, admin-management, provider]
+        suite: ${{ fromJSON(needs.web.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,14 +57,19 @@ jobs:
       - name: Install pinned browser test runner
         run: npm install --no-save --package-lock=false playwright@1.65.1
       - run: npx playwright install --with-deps chromium
-      - name: Run isolated contracts and browser regressions
+      - name: Run isolated affected contracts and browser regressions
         env:
           SUITE: ${{ matrix.suite }}
+          FOCUSED_BROWSER_SCOPE: ${{ needs.web.outputs.mode }}
         run: |
           mkdir -p ../docs/validation/admin-phases
           export ADMIN_PLAYWRIGHT_PATH="$PWD/node_modules/playwright/index.mjs"
           export PROVIDER_PLAYWRIGHT_PATH="$PWD/node_modules/playwright/index.mjs"
-          node --experimental-strip-types "tests/$SUITE-integration.mjs"
+          if [ "$SUITE" = focused ]; then
+            node scripts/run-focused-browser.mjs
+          else
+            node --experimental-strip-types "tests/$SUITE-integration.mjs"
+          fi
       - name: Collect synthetic browser evidence
         if: always()
         run: |
@@ -60,6 +81,8 @@ jobs:
           name: dashboard-${{ matrix.suite }}-evidence
           path: |
             scratch/theme-review/
+            scratch/logo-*.png
+            scratch/focused-preview.log
             scratch/browser-evidence/
           if-no-files-found: ignore
           retention-days: 7
