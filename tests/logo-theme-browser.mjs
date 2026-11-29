@@ -3,13 +3,14 @@ import {pathToFileURL} from 'node:url'
 const playwrightPath=process.env.ADMIN_PLAYWRIGHT_PATH || process.env.PROVIDER_PLAYWRIGHT_PATH
 if(!playwrightPath)throw new Error('Set ADMIN_PLAYWRIGHT_PATH for the logo browser checks.')
 const {chromium}=await import(pathToFileURL(playwrightPath).href)
+const origin=process.env.COZY_REVIEW_ORIGIN || 'http://127.0.0.1:3100'
 const browser=await chromium.launch({headless:true,...(process.env.COZY_BROWSER_CHANNEL ? {channel:process.env.COZY_BROWSER_CHANNEL} : {}),...(process.env.PROVIDER_CHROMIUM_PATH ? {executablePath:process.env.PROVIDER_CHROMIUM_PATH} : {})})
 const page=await browser.newPage({viewport:{width:1440,height:1000}})
 page.setDefaultNavigationTimeout(120000)
 const before=process.argv.includes('--before')
 try {
  for(const role of ['admin','provider']) {
-  await page.goto('http://127.0.0.1:3100/__preview/'+role)
+  await page.goto(origin+'/__preview/'+role)
   const mark=page.locator('.workspace-sidebar .workspace-brand-mark')
   await mark.waitFor()
   for(const theme of ['light','dark']) {
