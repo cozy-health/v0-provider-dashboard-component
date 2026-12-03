@@ -36,7 +36,7 @@
 }
 .workspace-sidebar { position:sticky; top:0; height:100dvh; width:264px; flex-shrink:0; flex-direction:column; }
 .workspace-brand { display:flex; align-items:center; gap:12px; padding:28px 24px 26px; }
-.workspace-brand-mark { display:grid; place-items:center; width:44px; height:44px; background:#fff; border-radius:14px; }
+.workspace-brand-mark { display:grid; place-items:center; width:44px; height:44px; background:transparent; border-radius:14px; }
 .workspace-brand strong { display:block; font-size:17px; letter-spacing:-.03em; }
 .workspace-brand div>span { display:block; margin-top:3px; color:#adc0d5; font-size:11px; letter-spacing:.04em; }
 .workspace-navigation { padding:4px 16px 24px; }

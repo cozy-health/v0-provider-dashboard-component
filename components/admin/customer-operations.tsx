@@ -104,11 +104,22 @@ export function SupportWorkspace() {
 }
 
 export function PrivacyWorkspace() {
+  const linkedRecord = useSearchParams().get("record")
   const [page, setPage] = useState(1), [status, setStatus] = useState("")
   const list = useCollection<Privacy>(`privacy-requests?page=${page}${status ? `&status=${status}` : ""}`)
   const [record, setRecord] = useState<Privacy | null>(null), [busy, setBusy] = useState(false)
   const [decision, setDecision] = useState<Decision>("hold"), [outcome, setOutcome] = useState("")
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [confirm, setConfirm] = useState(false)
+  useEffect(() => {
+    if (!linkedRecord || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(linkedRecord)) { setRecord(null); setConfirm(false); setBusy(false); return }
+    const controller = new AbortController()
+    setBusy(true); setError(""); setRecord(null); setConfirm(false); setOutcome(""); setDecision("hold")
+    adminApi<{ data: Privacy }>(`privacy-requests/${linkedRecord}`, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setRecord(result.data)
+    }).catch(error => { if (!controller.signal.aborted) setError(message(error)) })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false) })
+    return () => controller.abort()
+  }, [linkedRecord])
   async function open(id: string, preserveDraft = false) {
     if (busy) return
     setBusy(true); setError(""); setRecord(null); setConfirm(false)
@@ -132,11 +143,11 @@ export function PrivacyWorkspace() {
     {error && record === null && <p role="alert" className="text-destructive">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!list.state ? <ContentSkeleton label="Loading requests…" /> : list.state.error ? <p role="alert">{list.state.error}</p> : list.state.data && <>
       {list.state.data.data.length === 0 && <p>No requests match this filter.</p>}
-      <div className="space-y-3">{list.state.data.data.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><p>Customer #{row.user_id} · {row.kind} · {row.status}</p><Button variant="outline" disabled={busy} onClick={() => void open(row.id)}>Review {row.kind} request</Button></div>)}</div>
+      <div className="space-y-3">{list.state.data.data.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><div className="min-w-0"><p>Customer #{row.user_id} · {row.kind} · {row.status}</p><p className="mt-1 text-xs text-muted-foreground">Requested {new Date(row.created_at).toLocaleString()}</p><p className="mt-1 break-all text-xs text-muted-foreground">Request reference: {row.id}</p></div><Button variant="outline" disabled={busy} onClick={() => void open(row.id)}>Review {row.kind} request</Button></div>)}</div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || page <= 1} onClick={() => setPage(value => value - 1)}>Previous</Button><span className="self-center">Page {page}</span><Button variant="outline" disabled={busy || page >= list.state.data.last_page} onClick={() => setPage(value => value + 1)}>Next</Button></div>
     </>}
     <Button variant="outline" disabled={busy} onClick={list.refresh}>Refresh requests</Button>
-    <Dialog open={record !== null} onOpenChange={value => { if (!value && !busy) { setRecord(null); setConfirm(false) } }}><DialogContent className="max-h-[85dvh] min-w-0 overflow-y-auto [overflow-wrap:anywhere]"><DialogHeader><DialogTitle>Review {record?.kind} request</DialogTitle><DialogDescription>Only act on the customer’s verified request. Your explanation is visible to the customer.</DialogDescription></DialogHeader>
+    <Dialog open={record !== null} onOpenChange={value => { if (!value && !busy) { setRecord(null); setConfirm(false) } }}><DialogContent className="max-h-[85dvh] min-w-0 overflow-y-auto [overflow-wrap:anywhere]"><DialogHeader><DialogTitle>Review {record?.kind} request</DialogTitle><DialogDescription>Only act on the customer’s verified request. Your explanation is visible to the customer.</DialogDescription></DialogHeader>{record && <p className="break-all text-xs text-muted-foreground">Request reference: {record.id}</p>}
       {record && <>{error && <p role="alert" className="text-destructive">{error}</p>}<p>Status: {record.status}</p><Button variant="outline" disabled={busy} onClick={() => void open(record.id, true)}>Refresh request</Button>{record.changes && Object.keys(record.changes).length > 0 && <pre className="whitespace-pre-wrap break-words rounded-lg border p-3 text-sm">{JSON.stringify(record.changes, null, 2)}</pre>}{record.outcome && <p>{record.outcome}</p>}
         {["pending", "held", "failed"].includes(record.status) && <><label className="text-sm">Decision<select aria-label="Decision" className={field} value={decision} disabled={busy || confirm} onChange={event => { const value = event.target.value; if (value === "approve" || value === "hold" || value === "decline") setDecision(value) }}><option value="hold">Hold for clarification</option><option value="approve">Approve requested action</option><option value="decline">Decline with explanation</option></select></label>
           <label className="text-sm">Explanation to customer<textarea aria-label="Explanation to customer" className={field} rows={4} maxLength={1000} value={outcome} disabled={busy} onChange={event => setOutcome(event.target.value)} /></label>
