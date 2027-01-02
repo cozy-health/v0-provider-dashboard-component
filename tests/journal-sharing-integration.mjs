@@ -61,6 +61,7 @@ try {
   page.on('pageerror',error=>errors.push(error.message))
   await page.goto(origin)
   await page.getByRole('button',{name:'Messages',exact:true}).click()
+  await page.locator('.workspace-thread-item').first().click()
   await page.getByRole('button',{name:'Review shared journal copy',exact:true}).waitFor()
   assert.equal(reads,0,'Do not fetch written copies before explicit review')
   assert.equal(await page.getByText(/FICTIONAL SHARED COPY/).count(),0)

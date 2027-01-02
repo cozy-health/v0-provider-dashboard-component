@@ -1,4 +1,4 @@
-import { reviewThemes } from './theme-design-review.mjs'
+import { reviewThemes, setReviewTheme } from './theme-design-review.mjs'
 // Local contract fixtures only: no deployed API, email delivery, or patient records.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -11,6 +11,7 @@ const provider = { id: 1, name: 'Avery Taylor', email: 'avery@example.test', pra
 const flags = { moods: true, journals: false, quizzes: false, notes: true }
 let patients = [], changed = false, codeUsed = false, registrations = 0, confirmations = 0
 const calls = []
+const preferences = { theme: 'system', accent: 'blue', layout: 'overview', density: 'comfortable', sidebar_collapsed: false, tour_state: 'dismissed', tour_step: 0, tour_version: 1 }
 const backend = createServer(async (request, response) => {
  const path = new URL(request.url, 'http://localhost').pathname.replace('/api/v1/provider/', '')
  const chunks = []; for await (const chunk of request) chunks.push(chunk)
@@ -26,6 +27,7 @@ const backend = createServer(async (request, response) => {
  }
  if (request.headers.authorization !== 'Bearer fixture-provider-token') return send({ message: 'Unauthenticated.' }, 401)
  if (path === 'me') return send({ data: { provider } })
+ if (path === 'workspace-preferences') { if (request.method === 'PATCH') Object.assign(preferences, body); return send({ data: preferences }) }
  if (path === 'overview') return send({ message: 'Provider verification is required.' }, 403)
  if (path === 'consent-config') return send({ consent: { enforce_blocking: false, documents: {} } })
  if (path === 'me/consents') return send({ owner_id: 1, data: [] })
@@ -86,7 +88,7 @@ try {
  await page.getByRole('alert').getByText('Passwords must match.').waitFor()
  assert.equal(registrations, 0)
  await mkdir('../docs/validation/provider-onboarding', { recursive: true })
- for (const [theme, background] of [['dark', 'rgb(0, 0, 0)'], ['light', 'rgb(248, 250, 252)']]) {
+ for (const [theme, background] of [['dark', 'rgb(18, 20, 22)'], ['light', 'rgb(245, 246, 248)']]) {
   await page.emulateMedia({ colorScheme: theme })
   await page.waitForFunction(dark => document.documentElement.classList.contains('dark') === dark, theme === 'dark')
   assert.equal(await page.locator('main').evaluate(el => getComputedStyle(el).backgroundColor), background)
@@ -98,11 +100,11 @@ try {
  await page.getByRole('button', { name: 'Create account', exact: true }).click()
  const response = await registered; assert.equal(response.status(), 201)
  assert.ok(!registrationBody.includes('fixture-provider-token')); assert.ok(!registrationBody.includes('fixture-refresh-secret'))
- await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor()
+ await page.getByRole('heading', { name: /^Welcome back/ }).waitFor()
  await page.getByRole('alert').getByText('Provider verification is required.', { exact: true }).waitFor()
  async function openPatients() {
-  await page.getByRole('button', { name: /^(Patients|Open navigation)$/ }).filter({ visible: true }).first().waitFor()
-  const navigation = page.getByRole('button', { name: 'Patients', exact: true })
+  await page.getByRole('button', { name: /^(All patients|Open navigation)$/ }).filter({ visible: true }).first().waitFor()
+  const navigation = page.getByRole('button', { name: 'All patients', exact: true })
   if (!await navigation.isVisible()) await page.getByRole('button', { name: 'Open navigation', exact: true }).click()
   await navigation.click()
  }
@@ -118,7 +120,7 @@ try {
  await openPatients()
  await page.getByText(/No linked patients yet/).waitFor()
  await page.screenshot({ path: '../docs/validation/provider-onboarding/empty-roster.png', fullPage: true })
- await page.getByRole('button', { name: 'Accept patient invitation', exact: true }).click()
+ await page.getByRole('button', { name: 'Connect patient', exact: true }).click()
  await page.getByLabel('Patient connection code').fill('000000')
  await page.getByRole('button', { name: 'Review invitation' }).click()
  await page.getByRole('alert').getByText(/invalid, expired/).waitFor()
@@ -137,21 +139,22 @@ try {
  await page.getByRole('heading', { name: 'Review patient sharing' }).waitFor()
  await page.getByRole('checkbox').nth(0).check(); await page.getByRole('checkbox').nth(1).check()
  await page.getByRole('button', { name: 'Agree & connect' }).click()
- await page.getByRole('button', { name: 'View patient', exact: true }).waitFor()
+ await page.getByRole('button', { name: 'Open Taylor', exact: true }).waitFor()
  await reviewThemes(page, 'provider-populated')
  await openPatients()
- await page.getByRole('button', { name: 'View patient', exact: true }).waitFor()
+ await page.getByRole('button', { name: 'Open Taylor', exact: true }).waitFor()
  assert.equal(confirmations, 1)
  await page.setViewportSize({ width: 390, height: 844 })
- await page.getByRole('button', { name: 'Accept patient invitation', exact: true }).click()
+ await setReviewTheme(page, 'dark')
+ await page.getByRole('button', { name: 'Connect patient', exact: true }).click()
  await page.getByLabel('Patient connection code').fill('123456')
  await page.getByRole('button', { name: 'Review invitation' }).click()
  await page.getByRole('alert').getByText(/invalid, expired/).waitFor()
  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
  await page.emulateMedia({ colorScheme: 'dark' })
  await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
- await page.waitForFunction(() => getComputedStyle(document.querySelector('[role="dialog"]')).backgroundColor === 'rgb(0, 0, 0)')
- assert.equal(await page.getByRole('dialog').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(0, 0, 0)')
+ await page.waitForFunction(() => getComputedStyle(document.querySelector('[role="dialog"]')).backgroundColor === 'rgb(27, 30, 34)')
+ assert.equal(await page.getByRole('dialog').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(27, 30, 34)')
  await page.screenshot({ path: '../docs/validation/provider-onboarding/connection-mobile-dark.png', fullPage: true })
  assert.deepEqual(errors, [])
  console.log('PASS provider onboarding: independent registration, secure cookie, empty roster, invitation preview, acknowledgements, changed consent, connection, replay error, mobile layout, and no runtime errors.')

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { MoodFace } from "./mood-face"
 import { BookOpen, ClipboardCheck, Heart, LockKeyhole, StickyNote } from "lucide-react"
 
 export type SharedRecord = { type: string; id: string; unavailable?: boolean; owner?: { name: string; initials: string }; data?: Record<string, unknown> }
@@ -47,7 +48,7 @@ export function SharedRecordCard({ record }: { record: SharedRecord }) {
   }
   const longContent = body.length > 180 || body.split("\n").length > 4
   return <section aria-label={kind.label} className="my-1.5 min-w-0 w-full rounded-2xl border border-border bg-card p-4 text-card-foreground">
-    <div className="flex items-center gap-2.5"><span className={`rounded-xl p-2 ${record.unavailable ? "bg-muted text-muted-foreground" : kind.tone}`}><Icon aria-hidden="true" className="size-5" /></span><span className="min-w-0 flex-1 text-sm font-medium text-muted-foreground">{kind.label}</span><span className="text-xs text-muted-foreground">Shared</span></div>
+    <div className="flex items-center gap-2.5">{record.type === "moods" && !record.unavailable && data.mood ? <MoodFace mood={String(data.mood)} size={36} /> : <span className={`rounded-xl p-2 ${record.unavailable ? "bg-muted text-muted-foreground" : kind.tone}`}><Icon aria-hidden="true" className="size-5" /></span>}<span className="min-w-0 flex-1 text-sm font-medium text-muted-foreground">{kind.label}</span><span className="text-xs text-muted-foreground">Shared</span></div>
     <h3 className="mt-3.5 break-words text-xl font-semibold tracking-tight">{title}</h3>
     {highlights.length > 0 && <div className="mt-2.5 flex flex-wrap gap-1.5">{highlights.map(value => <span key={value} className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{value}</span>)}</div>}
     {body.trim() && <p className={`mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground ${expanded || !longContent ? "" : "line-clamp-4"}`}>{body}</p>}

@@ -84,7 +84,9 @@ export async function reviewThemes(page, name) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${name} overflow at ${width} in ${theme}`)
       const background = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)
       const accountPalette = await page.locator('html').evaluate(el => Boolean(el.dataset.cozyAccent))
-      assert.equal(background, accountPalette ? (theme === 'dark' ? 'rgb(18, 20, 22)' : 'rgb(245, 246, 248)') : (theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(248, 250, 252)'))
+      // Provider sign-in pages share the portal's charcoal in the dark.
+      const providerAuth = await page.locator('.provider-auth').count() > 0
+      assert.equal(background, theme === 'dark' ? (accountPalette || providerAuth ? 'rgb(18, 20, 22)' : 'rgb(0, 0, 0)') : (accountPalette ? 'rgb(245, 246, 248)' : 'rgb(248, 250, 252)'))
 
       results.push({ width, theme, background, overflow: false, touchTarget: bounds.width })
     }
