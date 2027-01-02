@@ -52,9 +52,9 @@ try{
  await context.routeWebSocket('**/_next/webpack-hmr**',()=>{})
  const page=await context.newPage(),errors=[]
  async function openPatientsFromOverview(){
-  await page.getByRole('heading',{name:'Overview',exact:true}).waitFor()
+  await page.getByRole('heading',{name:/^Welcome back/}).waitFor()
   await page.getByRole('alert').getByText('Provider verification is required.',{exact:true}).waitFor()
-  const navigation=page.getByRole('button',{name:'Patients',exact:true})
+  const navigation=page.getByRole('button',{name:'All patients',exact:true})
   if(!await navigation.isVisible())await page.getByRole('button',{name:'Open navigation',exact:true}).click()
   await navigation.click()
   await page.getByText(/No linked patients yet/).waitFor()

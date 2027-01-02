@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { ArrowLeft, RotateCw } from "lucide-react"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts"
-import { api, Client, Mood, Journal, type Page, Assessment, Note, Assignment, Resource } from "@/lib/provider-api"
+import { api, Client, Mood, Journal, type Page, Assessment, Note, Assignment, Resource, type JournalCopy } from "@/lib/provider-api"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
@@ -11,18 +12,41 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, DataList, Empty, Failure, Loading, useData, date } from "./data-list"
 import { DownloadButton } from "./portal-pages"
 import { MoodInsights } from "./mood-insights"
+import { SharedJournalReview } from "./shared-journal-review"
+import { patientState, stateLabels, stateTones } from "./patient-state"
 
-function JournalHighlights({ userId, openAll }: { userId: number; openAll: () => void }) {
-  const { data, loading, error, reload } = useData<Page<Journal>>(`clients/${userId}/journals?page=1&per_page=20`)
-  return <aside className="care-journal-highlights" aria-label="Shared journal highlights"><div className="care-trend-heading"><span className="care-eyebrow">Shared journals</span><span className="care-data-tag">Sharing enabled</span></div>
-    {loading ? <Loading /> : error ? <Failure error={error} retry={reload} /> : !data?.data.length ? <p className="care-chart-note">No shared journal entries yet.</p> : <><div className="care-journal-previews">{data.data.slice(0,2).map(entry => <article key={entry.id}><h4>{entry.title || "Journal entry"}</h4><p>{entry.type} · {entry.word_count ?? 0} words{entry.has_voice ? " · Voice entry" : ""}</p><time>{date(entry.created_at)}</time></article>)}</div><Button variant="outline" onClick={openAll}>View shared summaries</Button></>}
-    <p className="care-chart-note">Only information available through this patient's current sharing permissions is shown.</p>
-  </aside>
+function SharedWithYou({ client }: { client: Client }) {
+  const base = `clients/${client.user_id}`
+  const journals = client.consent_flags.journals, quizzes = client.consent_flags.quizzes
+  return <section className="provider-card" aria-label="Shared with you"><div className="provider-card-head"><h3>Shared with you</h3></div>
+    {journals && <JournalCopies path={`${base}/journal-shares`} />}
+    {quizzes && <LatestAssessments path={`${base}/quizzes`} />}
+    {!journals && !quizzes && <p className="provider-sub mt-3">Journals and assessment results are not shared.</p>}
+  </section>
+}
+function JournalCopies({ path }: { path: string }) {
+  const { data, loading, error, reload } = useData<{ data: JournalCopy[] }>(path)
+  if (loading) return <Loading />
+  if (error) return <Failure error={error} retry={reload} />
+  if (!data?.data.length) return <p className="provider-sub mt-3">No journal copies have been sent to you.</p>
+  return <>{data.data.slice(0, 3).map(copy => <SharedJournalReview key={copy.id} conversationId={copy.conversation_id} shareId={String(copy.id)} row={{ title: copy.title || "Journal entry", meta: `Journal copy · ${copy.word_count != null ? `${copy.word_count} words` : "Voice entry"}` }} />)}</>
+}
+function LatestAssessments({ path }: { path: string }) {
+  const { data, loading, error, reload } = useData<Page<Assessment>>(`${path}?page=1&per_page=3`)
+  if (loading) return <Loading />
+  if (error) return <Failure error={error} retry={reload} />
+  return <>{data?.data.map(entry => <div className="provider-share" key={entry.id}><span><b className="capitalize">{entry.quiz_slug.replaceAll("-", " ")}</b><small>Score {entry.score}{entry.interpretation ? ` · ${entry.interpretation}` : ""}</small></span></div>)}</>
 }
 
-export function PatientView({ id, back }: { id: number; back: () => void }) {
+export function PatientView({ id, back, message, named }: { id: number; back: () => void; message: () => void; named?: (name: string) => void }) {
   const { data: client, error, loading, reload, revalidate } = useData<Client>(`clients/${id}`)
   const [activeTab, setActiveTab] = useState("insights")
+  // Kept here so a half-written note survives a tab switch.
+  const [note, setNote] = useState("")
+  const [reportId, setReportId] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const roster = useData<Client[]>("clients", { retainOnReload: true })
+  const listed = roster.data?.find(item => item.user_id === id)
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") revalidate() }
     const timer = window.setInterval(refresh, 30000)
@@ -30,37 +54,41 @@ export function PatientView({ id, back }: { id: number; back: () => void }) {
     document.addEventListener("visibilitychange", refresh)
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh) }
   }, [revalidate])
-  return <div className="space-y-6"><div className="flex flex-wrap gap-3"><Button variant="outline" onClick={back}>Back to patients</Button><Button variant="outline" onClick={reload}>Refresh sharing</Button></div>
+  const name = client?.name
+  useEffect(() => { if (name) named?.(name) }, [name, named])
+  async function report() {
+    setBusy(true)
+    try { const result = await api<{ report: { id: number } }>("reports", { method: "POST", body: JSON.stringify({ user_id: id }) }); setReportId(result.report.id); toast.success("Report generated.") }
+    catch (err) { toast.error((err as Error).message) } finally { setBusy(false) }
+  }
+  const off = client ? Object.entries(client.consent_flags).filter(([, shared]) => !shared).map(([type]) => type) : []
+  return <div className="space-y-5"><div className="provider-page-actions"><Button variant="ghost" size="sm" onClick={back}><ArrowLeft aria-hidden="true" />Back to patients</Button><Button variant="ghost" size="sm" onClick={reload}><RotateCw aria-hidden="true" />Refresh sharing</Button></div>
     {loading ? <Loading /> : error ? <Failure error={error} retry={reload} /> : client && <>
-      <section className="care-patient-identity"><h2 className="break-words text-2xl font-semibold">{client.name} <span className="text-sm font-normal text-muted-foreground">Patient #{id}</span></h2><p className="text-sm text-muted-foreground mt-2">Linked {date(client.linked_at)}</p><div className="flex gap-2 flex-wrap mt-4">{Object.entries(client.consent_flags).map(([type, shared]) => <Badge key={type} variant={shared ? "secondary" : "outline"}>{type}: {shared ? "Shared" : "Not shared"}</Badge>)}</div><p className="text-xs text-muted-foreground mt-3">Sharing is checked every 30 seconds and when you return to this window. Every request enforces current access.</p></section>
-      <PatientSections key={JSON.stringify(client.consent_flags)} client={client} activeTab={activeTab} onTabChange={setActiveTab} />
+      <header className="dashboard-page-heading flex flex-wrap items-center gap-3">
+        <div className="mr-auto min-w-0"><h1 className="break-words">{client.name}</h1><p className="mt-1 text-sm text-muted-foreground">Patient #{id} · {off.length ? `Not shared: ${off.join(", ")}` : "Shares everything"} · connected {new Date(client.linked_at).toLocaleDateString()}</p></div>
+        {client.consent_flags.moods && listed?.mood_summary && <span className="provider-pill" data-tone={stateTones[patientState(listed)]}>{stateLabels[patientState(listed)]}</span>}
+        <Button variant="outline" onClick={report} disabled={busy}>{busy ? "Generating PDF…" : "Monthly report"}</Button>
+        {reportId && <DownloadButton id={reportId} />}
+        <Button onClick={message}>Message</Button>
+      </header>
+      <PatientSections key={JSON.stringify(client.consent_flags)} client={client} activeTab={activeTab} onTabChange={setActiveTab} note={note} setNote={setNote} />
     </>}
   </div>
 }
 
-function PatientSections({ client, activeTab, onTabChange }: { client: Client; activeTab: string; onTabChange: (value: string) => void }) {
+function PatientSections({ client, activeTab, onTabChange, note, setNote }: { client: Client; activeTab: string; onTabChange: (value: string) => void; note: string; setNote: (value: string) => void }) {
   const base = `clients/${client.user_id}`
   const shared = client.consent_flags
-  const [reportId, setReportId] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
-  async function report() {
-    setBusy(true)
-    try { const result = await api<{ report: { id: number } }>("reports", { method: "POST", body: JSON.stringify({ user_id: client.user_id }) }); setReportId(result.report.id); toast.success("Report generated.") }
-    catch (err) { toast.error((err as Error).message) } finally { setBusy(false) }
-  }
-  return <div className="space-y-6">
-    <div className="flex gap-3 flex-wrap"><Button onClick={report} disabled={busy}>{busy ? "Generating PDF…" : "Generate monthly report"}</Button>{reportId && <DownloadButton id={reportId} />}</div>
-    <Tabs value={activeTab === "notes" && !shared.notes ? "overview" : activeTab} onValueChange={onTabChange}><TabsList className="h-auto max-w-full flex-wrap justify-start"><TabsTrigger value="insights">Insights</TabsTrigger><TabsTrigger value="overview">Other shared data</TabsTrigger><TabsTrigger value="resources">Resources</TabsTrigger>{shared.notes && <TabsTrigger value="notes">Provider notes</TabsTrigger>}</TabsList>
-      <TabsContent value="insights" className="mt-5"><MoodInsights userId={client.user_id} enabled={shared.moods} journalPanel={shared.journals ? <JournalHighlights userId={client.user_id} openAll={() => onTabChange("overview")} /> : undefined} /></TabsContent>
-      <TabsContent value="overview" className="space-y-6 mt-5">
+  return <Tabs value={activeTab === "notes" && !shared.notes ? "overview" : activeTab} onValueChange={onTabChange}><TabsList className="h-auto max-w-full flex-wrap justify-start"><TabsTrigger value="insights">Mood</TabsTrigger><TabsTrigger value="overview">Records</TabsTrigger><TabsTrigger value="resources">Resources</TabsTrigger>{shared.notes && <TabsTrigger value="notes">Notes</TabsTrigger>}</TabsList>
+      <TabsContent value="insights" className="mt-4"><MoodInsights userId={client.user_id} enabled={shared.moods} sharedPanel={<SharedWithYou client={client} />} /></TabsContent>
+      <TabsContent value="overview" className="space-y-6 mt-4">
         {!Object.values(shared).some(Boolean) && <Empty>This patient has not shared any data types. Resource assignments remain available.</Empty>}
-        {shared.journals && <section><h3 className="text-lg font-semibold mb-4">Journal summaries</h3><DataList<Journal> path={`${base}/journals`} empty="No shared journal entries yet." render={entry => <article className="care-shared-journal"><div className="flex flex-wrap items-center justify-between gap-2"><span className="care-eyebrow">Shared journal summary</span><span className="care-data-tag">Journal sharing enabled</span></div><h4>{entry.title || "Journal entry"}</h4><p>{entry.type} · {entry.word_count ?? 0} words{entry.has_voice ? " · Voice entry" : ""} · {date(entry.created_at)}</p><p className="mt-3">Available through this patient’s current sharing permissions.</p></article>} /></section>}
-        {shared.quizzes && <section><h3 className="text-lg font-semibold mb-4">Assessment results</h3><DataList<Assessment> path={`${base}/quizzes`} empty="No shared assessment results yet." render={entry => <Card><h4 className="font-medium">{entry.quiz_slug}</h4><p className="text-sm">Score: {entry.score} · {entry.interpretation}</p><p className="text-xs text-muted-foreground mt-2">{date(entry.completed_at)}</p></Card>} /></section>}
+        {shared.journals && <section><h3 className="text-lg font-semibold mb-4">Journal summaries</h3><DataList<Journal> path={`${base}/journals`} empty="No shared journal entries yet." render={entry => <article className="care-shared-journal"><h4>{entry.title || "Journal entry"}</h4><p>{entry.type} · {entry.word_count ?? 0} words{entry.has_voice ? " · Voice entry" : ""} · {date(entry.created_at)}</p></article>} /></section>}
+        {shared.quizzes && <section><h3 className="text-lg font-semibold mb-4">Assessment results</h3><DataList<Assessment> path={`${base}/quizzes`} empty="No shared assessment results yet." render={entry => <Card><h4 className="font-medium capitalize">{entry.quiz_slug.replaceAll("-", " ")}</h4><p className="text-sm">Score: {entry.score} · {entry.interpretation}</p><p className="text-xs text-muted-foreground mt-2">{date(entry.completed_at)}</p></Card>} /></section>}
       </TabsContent>
-      {shared.notes && <TabsContent value="notes" className="mt-5"><Notes path={`${base}/notes`} /></TabsContent>}
-      <TabsContent value="resources" className="mt-5"><Assignments path={`${base}/resources`} /></TabsContent>
+      {shared.notes && <TabsContent value="notes" className="mt-4"><Notes path={`${base}/notes`} body={note} setBody={setNote} /></TabsContent>}
+      <TabsContent value="resources" className="mt-4"><Assignments path={`${base}/resources`} /></TabsContent>
     </Tabs>
-  </div>
 }
 
 function frequencies(entries: Mood[], field: "triggers" | "coping_strategies") {
@@ -83,8 +111,7 @@ export function MoodCharts({ entries }: { entries: Mood[] }) {
   return <div className="space-y-5"><Card><h4 className="font-medium mb-3">Mood intensity · current page</h4><div className="h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={chart}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="date" tick={{ fill: "var(--muted-foreground)" }} tickFormatter={value => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" })} minTickGap={30} /><YAxis domain={[0, 10]} tick={{ fill: "var(--muted-foreground)" }} /><Tooltip contentStyle={{ background: "var(--card)", borderColor: "var(--border)", color: "var(--foreground)" }} /><Line isAnimationActive={false} dataKey="intensity" name="Intensity (0–10)" stroke="var(--chart-1)" connectNulls={false} /></LineChart></ResponsiveContainer></div></Card><div className="grid gap-4 lg:grid-cols-2">{(["triggers", "coping_strategies"] as const).map(field => { const data = frequencies(entries, field); return <Card key={field}><h4 className="font-medium mb-3">{field === "triggers" ? "Top triggers" : "Coping usage"} · current page</h4>{!data.length ? <Empty>No {field === "triggers" ? "triggers" : "coping strategies"} recorded on this page.</Empty> : <div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} layout="vertical"><XAxis type="number" allowDecimals={false} tick={{ fill: "var(--muted-foreground)" }} /><YAxis type="category" dataKey="name" width={110} tick={{ fill: "var(--muted-foreground)" }} /><Tooltip contentStyle={{ background: "var(--card)", borderColor: "var(--border)", color: "var(--foreground)" }} /><Bar isAnimationActive={false} dataKey="count" name="Check-ins" fill="var(--chart-2)" /></BarChart></ResponsiveContainer></div>}</Card> })}</div></div>
 }
 
-function Notes({ path }: { path: string }) {
-  const [body, setBody] = useState("")
+function Notes({ path, body, setBody }: { path: string; body: string; setBody: (value: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   async function save(event: React.FormEvent) {

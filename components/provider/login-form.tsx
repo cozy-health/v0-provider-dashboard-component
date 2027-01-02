@@ -70,7 +70,7 @@ export function LoginForm() {
     {mode !== "login" && <p className="mb-5 text-xs font-medium text-muted-foreground">Step {mode === "forgot" ? "1" : "2"} of 2</p>}
     {mode === "reset" && <p role="status" className="mb-5 rounded-lg bg-muted p-3 text-sm">If an account exists with that email, you&apos;ll receive a reset code. Check your inbox and spam folder.</p>}
     <form key={mode} onSubmit={submit} aria-busy={busy} className="space-y-5">
-      <fieldset disabled={busy} className="space-y-5">
+      <fieldset disabled={busy || !ready} className="space-y-5">
         <div className="space-y-2"><label htmlFor="provider-email" className="block text-sm font-medium">Email</label><Input ref={emailInput} id="provider-email" name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={190} value={email} onChange={event => setEmail(event.target.value)} readOnly={mode === "reset"} className="h-11" /></div>
         {mode === "reset" && <div className="space-y-2"><label htmlFor="provider-code" className="block text-sm font-medium">Six-digit code</label><Input id="provider-code" name="token" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="one-time-code" autoFocus required className="h-11 text-center text-lg tracking-[0.3em]" /></div>}
         {mode !== "forgot" && <PasswordInput key={mode} label={mode === "login" ? "Password" : "New password"} name="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "reset" ? 8 : undefined} maxLength={255} hint={mode === "reset" ? "Use at least 8 characters and a password you don’t use elsewhere." : undefined} />}

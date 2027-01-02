@@ -7,10 +7,15 @@ const require = createRequire(import.meta.url)
 const ts = require('typescript')
 const React = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
-const source = readFileSync(new URL('../components/provider/shared-record-card.tsx', import.meta.url), 'utf8')
-const code = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
-const compiled = { exports: {} }
-new Function('require', 'module', 'exports', code)(require, compiled, compiled.exports)
+// Compiles a component and the local components it imports.
+function load(name) {
+  const source = readFileSync(new URL(`../components/provider/${name}.tsx`, import.meta.url), 'utf8')
+  const code = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText
+  const loaded = { exports: {} }
+  new Function('require', 'module', 'exports', code)(path => path.startsWith('./') ? load(path.slice(2)) : require(path), loaded, loaded.exports)
+  return loaded.exports
+}
+const compiled = { exports: load('shared-record-card') }
 const render = record => renderToStaticMarkup(React.createElement(compiled.exports.SharedRecordCard, { record: { id: 'record-1', owner: { name: 'Taylor', initials: 'T' }, ...record } }))
 
 test('record cards show a readable summary and owner without raw dates or internal fields', () => {

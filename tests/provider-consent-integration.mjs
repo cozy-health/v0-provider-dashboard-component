@@ -59,6 +59,11 @@ try {
   await context.addCookies([{name:SESSION_COOKIE,value:sealSession({token:'fictional-consent-token',expires:Date.now()+600000}),url:origin}])
   const page = await context.newPage(),errors=[]
   page.on('pageerror',error=>errors.push(error.message)); page.setDefaultTimeout(60000)
+  const openPatientList = async () => {
+    const link = page.getByRole('button',{name:'All patients',exact:true})
+    if (!await link.isVisible()) await page.getByRole('button',{name:'Open navigation',exact:true}).click()
+    await link.click()
+  }
   await page.goto(origin)
   await page.waitForFunction(()=>document.body.textContent.includes('SENSITIVE PATIENT FIXTURE') || [...document.querySelectorAll('button')].some(button=>button.textContent==='Try again'))
   assert.equal(await page.getByRole('heading',{name:/SENSITIVE PATIENT FIXTURE/}).count(),0,'Consent failure must not render private patient data')
@@ -71,6 +76,7 @@ try {
   await page.getByRole('dialog',{name:'Provider Privacy Policy'}).waitFor()
   await page.getByRole('button',{name:'Accept',exact:true}).click()
   await page.getByRole('heading',{name:/SENSITIVE PATIENT FIXTURE/}).waitFor()
+  await openPatientList()
   await page.getByRole('textbox',{name:'Search patients',exact:true}).fill('SENSITIVE')
   mode='history-outage'
   const failedRefresh=page.waitForResponse(response=>response.url().endsWith('/api/provider/me/consents') && response.status()===503)
@@ -132,6 +138,7 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   mode='disabled';await page.reload()
   await page.getByRole('heading',{name:/SENSITIVE PATIENT FIXTURE/}).waitFor()
+  await openPatientList()
   await page.getByRole('textbox',{name:'Search patients',exact:true}).fill('SENSITIVE')
   mode='nonblocking-update'
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
