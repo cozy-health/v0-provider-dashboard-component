@@ -1,13 +1,14 @@
 ﻿"use client"
 
 import { useEffect, useRef, useState } from "react"
+import { ChevronRight } from "lucide-react"
 import { api, providerMediaUrl, type SharedJournalCopy } from "@/lib/provider-api"
 import { Button } from "@/components/ui/button"
 import { ContentSkeleton } from "@/components/ui/content-skeleton"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 
 /** Explicit online review; full text never enters conversation cache or browser storage. */
-export function SharedJournalReview({ conversationId, shareId }: { conversationId: number; shareId: string }) {
+export function SharedJournalReview({ conversationId, shareId, row }: { conversationId: number; shareId: string; row?: { title: string; meta: string } }) {
   const [open, setOpen] = useState(false)
   const [copy, setCopy] = useState<SharedJournalCopy | null>(null)
   const [error, setError] = useState("")
@@ -41,7 +42,9 @@ export function SharedJournalReview({ conversationId, shareId }: { conversationI
     return () => { active.current++; request.current?.abort(); window.removeEventListener("blur", hide); document.removeEventListener("visibilitychange", hide) }
   }, [])
   return <>
-    <Button variant="outline" onClick={() => void review()}>Review shared journal copy</Button>
+    {row
+      ? <button type="button" className="provider-share" aria-label="Review shared journal copy" onClick={() => void review()}><span><b>{row.title}</b><small>{row.meta}</small></span><ChevronRight size={18} aria-hidden="true" /></button>
+      : <Button variant="outline" onClick={() => void review()}>Review shared journal copy</Button>}
     <Dialog open={open} onOpenChange={value => { if (!value) close() }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Shared journal copy</DialogTitle><DialogDescription>The patient explicitly shared this copy. Later edits remain private. Access ends when sharing is withdrawn.</DialogDescription></DialogHeader>

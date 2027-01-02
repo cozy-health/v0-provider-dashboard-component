@@ -1,12 +1,13 @@
 "use client"
-import { AppearanceSettings } from "@/components/workspace/preferences"
+import { ProviderAppearance } from "./appearance"
 import { providerFetch, assertProviderResponse } from "@/lib/provider-api"
 
 
-import { BookOpen, Plus, ArrowUpRight, FileText, Clock, ShieldCheck, Pencil, Trash2, UserRound, Paintbrush } from "lucide-react"
+import { BookOpen, Plus, ArrowUpRight, FileText, ShieldCheck, Pencil, Trash2, UserRound, Paintbrush } from "lucide-react"
 import { useState } from "react"
 import { WorkspaceSection } from "@/components/workspace/workspace-section"
 import { toast } from "sonner"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { api, Provider, Resource, Report, AccessLog, freshNavigation, type Client } from "@/lib/provider-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,7 +23,7 @@ export function ProviderSettings({ provider, saved }: { provider: Provider; save
     try { await api("me", { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) }); toast.success("Settings saved."); saved() }
     catch (err) { toast.error((err as Error).message) } finally { setBusy(false) }
   }
-  return <div className="settings-workspace"><nav aria-label="Settings sections" className="settings-section-navigation"><p>Personal settings</p>{([{ key:'profile', label:'Profile & account', icon:UserRound },{ key:'appearance', label:'Appearance & layout', icon:Paintbrush },{ key:'security', label:'Sign-in & security', icon:ShieldCheck }] as const).map(({key,label,icon:Icon}) => <button type="button" aria-pressed={settingsSection===key} key={key} onClick={() => setSettingsSection(key)}><Icon size={17} />{label}</button>)}</nav><div className="min-w-0"><div hidden={settingsSection !== 'appearance'}><section className="workspace-panel workspace-section-body"><AppearanceSettings /></section></div><div hidden={settingsSection !== 'security'}><WorkspaceSection title="Sign-in & security" description="Manage the protection on your provider account."><div className="settings-security-note"><ShieldCheck size={28} /><div><h3>Keep your workspace protected</h3><p>Review your sign-in controls and trusted devices in your existing security settings.</p></div></div><a href="/provider/security" className="workspace-text-link mt-5">Manage sign-in protection →</a></WorkspaceSection></div><div hidden={settingsSection !== 'profile'}><div className="workspace-settings-grid">
+  return <div className="settings-workspace"><nav aria-label="Settings sections" className="settings-section-navigation">{([{ key:'profile', label:'Profile & account', icon:UserRound },{ key:'appearance', label:'Appearance & layout', icon:Paintbrush },{ key:'security', label:'Sign-in & security', icon:ShieldCheck }] as const).map(({key,label,icon:Icon}) => <button type="button" aria-pressed={settingsSection===key} key={key} onClick={() => setSettingsSection(key)}><Icon size={17} />{label}</button>)}</nav><div className="min-w-0"><div hidden={settingsSection !== 'appearance'}><section className="workspace-panel workspace-section-body"><ProviderAppearance /></section></div><div hidden={settingsSection !== 'security'}><WorkspaceSection title="Sign-in & security" description="Manage the protection on your provider account."><div className="settings-security-note"><ShieldCheck size={28} /><div><h3>Keep your workspace protected</h3><p>Review your sign-in controls and trusted devices in your existing security settings.</p></div></div><a href="/provider/security" className="workspace-text-link mt-5">Manage sign-in protection →</a></WorkspaceSection></div><div hidden={settingsSection !== 'profile'}><div className="workspace-settings-grid">
     <WorkspaceSection title="Professional profile" description="Keep your name, practice and report timezone up to date.">
       <form onSubmit={save} className="space-y-6">
         <fieldset disabled={busy} className="grid gap-5 sm:grid-cols-2">
@@ -46,6 +47,7 @@ export function ResourceLibrary() {
   const [editing, setEditing] = useState<Resource | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [assigning, setAssigning] = useState<Resource | null>(null)
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true)
     const fields = Object.fromEntries(new FormData(event.currentTarget))
@@ -70,15 +72,36 @@ export function ResourceLibrary() {
           <label className="block text-sm font-medium">Resource URL (optional)<Input className="mt-2" name="url" type="url" pattern="https?://.*" maxLength={255} defaultValue={editing?.url || ""} /></label>
         </fieldset><div className="flex flex-wrap justify-end gap-3 border-t pt-5"><Button type="button" variant="outline" disabled={busy} onClick={() => setShowForm(false)}>Cancel</Button><Button disabled={busy}>{busy ? "Saving…" : "Save resource"}</Button></div></form>
       </Card>}
-      <DataList<Resource> path="resources" revision={revision} layout="grid" empty={<><span className="workspace-empty-symbol mx-auto"><BookOpen size={28} aria-hidden="true" /></span><span className="block text-lg font-semibold text-foreground">Build your resource library</span><span className="mt-3 block">Add your first article, video, meditation or exercise using Add resource above.</span></>} render={resource => <Card>
-        <div className="mb-5 flex items-center justify-between gap-3"><span className="workspace-stat-icon"><FileText size={20} aria-hidden="true" /></span><Badge variant="secondary">{resource.type}</Badge></div>
-        <h2 className="break-words text-lg font-semibold">{resource.title}</h2>
-        {resource.duration_minutes && <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><Clock size={13} aria-hidden="true" />{resource.duration_minutes} min</p>}
-        {resource.description && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{resource.description}</p>}
-        <div className="mt-6 flex flex-wrap items-center gap-2 border-t pt-4">{resource.url && /^https?:\/\//i.test(resource.url) && <a href={resource.url} target="_blank" rel="noopener noreferrer" className="mr-auto inline-flex min-h-11 items-center gap-2 text-xs font-medium text-primary">Open resource<ArrowUpRight size={14} aria-hidden="true" /></a>}<Button variant="ghost" disabled={busy} onClick={() => { setEditing(resource); setShowForm(true) }}><Pencil size={14} aria-hidden="true" />Edit</Button><Button variant="ghost" disabled={busy} onClick={() => remove(resource)}><Trash2 size={14} aria-hidden="true" />Delete</Button></div>
-      </Card>} />
+      <DataList<Resource> path="resources" revision={revision} layout="grid" empty={<><span className="workspace-empty-symbol mx-auto"><BookOpen size={28} aria-hidden="true" /></span><span className="block text-lg font-semibold text-foreground">Build your resource library</span><span className="mt-3 block">Add your first article, video, meditation or exercise using Add resource above.</span></>} render={resource => <div className="provider-card provider-resource">
+        <div className="provider-card-head"><i className="provider-nav-icon" data-tone={tones[resource.type] ?? "blue"}><FileText size={14} aria-hidden="true" /></i><h2>{resource.title}</h2></div>
+        <p className="provider-sub capitalize">{resource.type}{resource.duration_minutes ? ` · ${resource.duration_minutes} min` : ""}</p>
+        {resource.description && <p className="whitespace-pre-wrap break-words">{resource.description}</p>}
+        <div className="actions"><Button size="sm" onClick={() => setAssigning(resource)}>Assign</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => { setEditing(resource); setShowForm(true) }}>Edit</Button>
+          {resource.url && /^https?:\/\//i.test(resource.url) && <a href={resource.url} target="_blank" rel="noopener noreferrer" aria-label="Open resource" title="Open resource"><ArrowUpRight size={15} aria-hidden="true" /></a>}
+          <Button size="icon" variant="ghost" aria-label="Delete" title="Delete" disabled={busy} onClick={() => remove(resource)}><Trash2 size={14} aria-hidden="true" /></Button></div>
+      </div>} />
     </div>
+    {assigning && <AssignDialog resource={assigning} close={() => setAssigning(null)} />}
   </div>
+}
+
+const tones: Record<string, string> = { article: "orange", video: "blue", meditation: "dark", exercise: "green" }
+
+function AssignDialog({ resource, close }: { resource: Resource; close: () => void }) {
+  const clients = useData<Client[]>("clients")
+  const [busy, setBusy] = useState(false)
+  async function assign(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true)
+    const id = new FormData(event.currentTarget).get("user_id")
+    try { await api(`clients/${id}/resources`, { method: "POST", body: JSON.stringify({ resource_id: resource.id, notes: "" }) }); toast.success("Resource assigned."); close() }
+    catch (err) { toast.error((err as Error).message); setBusy(false) }
+  }
+  return <Dialog open onOpenChange={open => { if (!open) close() }}><DialogContent className="cozy-provider"><DialogHeader><DialogTitle>Assign {resource.title}</DialogTitle><DialogDescription>The patient sees it in their app.</DialogDescription></DialogHeader>
+    <form onSubmit={assign} className="space-y-4">
+      <label className="workspace-field">Patient<select name="user_id" required defaultValue="" className="min-h-10 rounded-md border bg-background px-3 text-sm"><option value="" disabled>Choose a patient</option>{(Array.isArray(clients.data) ? clients.data : []).map(client => <option key={client.user_id} value={client.user_id}>{client.name} · #{client.user_id}</option>)}</select></label>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={close}>Cancel</Button><Button disabled={busy}>{busy ? "Assigning…" : "Assign resource"}</Button></div>
+    </form>
+  </DialogContent></Dialog>
 }
 
 export function DownloadButton({ id }: { id: number }) {
@@ -104,7 +127,38 @@ function usePatientName() {
 
 export function Reports() {
   const patient = usePatientName()
-  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Make a monthly report from a patient’s page. Downloads follow what the patient shares now.</p><DataList<Report> path="reports" empty="No reports generated yet. Open a patient to generate a monthly PDF." render={report => <Card><div className="flex items-center flex-wrap justify-between gap-3"><div><h2 className="font-semibold">{patient(report.user_id)}</h2><p className="text-sm text-muted-foreground">Monthly report · {report.period_start.slice(0, 10)} to {report.period_end.slice(0, 10)} · made {date(report.generated_at)}</p></div><DownloadButton id={report.id} /></div></Card>} /></div>
+  const clients = useData<Client[]>("clients")
+  const [busy, setBusy] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const today = new Date()
+  const month = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}`
+  async function create(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true)
+    const fields = new FormData(event.currentTarget)
+    const [year, number] = String(fields.get("month")).split("-").map(Number)
+    const from = `${fields.get("month")}-01`
+    const last = new Date(year ?? 0, number ?? 0, 0)
+    const to = `${month(last < today ? last : today)}-${String((last < today ? last : today).getDate()).padStart(2, "0")}`
+    try { await api("reports", { method: "POST", body: JSON.stringify({ user_id: Number(fields.get("user_id")), from, to }) }); setRevision(n => n + 1); toast.success("Report created.") }
+    catch (err) { toast.error((err as Error).message) } finally { setBusy(false) }
+  }
+  return <div className="provider-reports">
+    <section className="provider-card">
+      <div className="provider-card-head"><i className="provider-nav-icon" data-tone="orange"><FileText size={14} aria-hidden="true" /></i><h2>New report</h2></div>
+      <form onSubmit={create} className="space-y-3">
+        <label className="workspace-field">Patient<select name="user_id" required defaultValue="" className="min-h-10 rounded-md border bg-background px-3 text-sm"><option value="" disabled>Choose a patient</option>{(Array.isArray(clients.data) ? clients.data : []).map(client => <option key={client.user_id} value={client.user_id}>{client.name} · #{client.user_id}</option>)}</select></label>
+        <label className="workspace-field">Month<Input name="month" type="month" required max={month(today)} defaultValue={month(new Date(today.getFullYear(), today.getMonth() - 1, 1))} /></label>
+        <Button className="w-full" disabled={busy}>{busy ? "Creating…" : "Create report"}</Button>
+      </form>
+      <p className="provider-sub mt-3">Downloads follow what the patient shares now.</p>
+    </section>
+    <section className="provider-card provider-report-list">
+      <div className="provider-card-head"><h2>Your reports</h2></div>
+      <DataList<Report> path="reports" revision={revision} layout="rows" empty="No reports generated yet." render={report => <article className="provider-report-row">
+        <h3>{patient(report.user_id)}</h3><p>{report.period_start.slice(0, 10)} to {report.period_end.slice(0, 10)}</p><time>{new Date(report.generated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</time><DownloadButton id={report.id} />
+      </article>} />
+    </section>
+  </div>
 }
 
 const actions = [["view", "Viewed"], ["list", "Listed"], ["create", "Created"], ["update", "Changed"], ["delete", "Deleted"], ["download", "Downloaded"]] as const
@@ -121,16 +175,17 @@ export function AuditLog() {
     for (const [key, value] of new FormData(event.currentTarget)) if (value) params.set(key, String(value))
     setFilter(params.toString())
   }
-  return <div className="space-y-4">
-    <form onSubmit={apply} className="provider-card flex flex-wrap items-end gap-3">
+  return <div className="provider-card provider-audit">
+    <form onSubmit={apply} className="provider-audit-filter">
       <label className="workspace-field">From<Input name="from" type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label className="workspace-field">To<Input name="to" type="date" min={from || undefined} /></label>
       <label className="workspace-field">Action<select name="action" aria-label="Action" className="min-h-10 rounded-md border bg-background px-3 text-sm"><option value="">All actions</option>{actions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="workspace-field">Record<select name="resource_type" aria-label="Record" className="min-h-10 rounded-md border bg-background px-3 text-sm"><option value="">All records</option>{records.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <Button>Apply</Button><Button type="reset" variant="outline" onClick={() => { setFrom(""); setFilter("") }}>Clear</Button>
+      <div className="go"><Button type="reset" variant="ghost" onClick={() => { setFrom(""); setFilter("") }}>Clear</Button><Button>Apply</Button></div>
     </form>
-    <p className="text-sm text-muted-foreground">Older entries stay visible after a patient stops sharing.</p>
-    <DataList<AccessLog> key={filter} path={`access-log${filter ? `?${filter}` : ""}`} empty="No audit entries match this view." render={entry => <article className="provider-card provider-audit-row">
-      <h2 className="text-sm font-semibold">{word(actions, entry.action)}</h2><p className="text-sm">{word(records, entry.resource_type)}</p><p className="text-sm text-muted-foreground">{entry.user_id ? patient(entry.user_id) : "Your account"}</p><time className="text-xs text-muted-foreground">{date(entry.created_at)}</time>
+    <div className="provider-audit-row head" aria-hidden="true"><span>When</span><span>Action</span><span>Record</span><span>Patient</span></div>
+    <DataList<AccessLog> key={filter} layout="rows" path={`access-log${filter ? `?${filter}` : ""}`} empty="No audit entries match this view." render={entry => <article className="provider-audit-row">
+      <time>{date(entry.created_at)}</time><h2>{word(actions, entry.action)}</h2><p>{word(records, entry.resource_type)}</p><p>{entry.user_id ? patient(entry.user_id) : "Your account"}</p>
     </article>} />
+    <p className="provider-sub">Older entries stay visible after a patient stops sharing.</p>
   </div>
 }

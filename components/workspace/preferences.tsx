@@ -7,8 +7,8 @@ import { adminApi } from "@/lib/admin-api"
 import { Button } from "@/components/ui/button"
 import { LayoutDashboard, PanelLeft, Rows3, Check, Monitor, Moon, Sun } from "lucide-react"
 
-export type Preferences = { theme: "system" | "light" | "dark"; accent: "blue" | "violet" | "teal"; layout: "overview" | "focus"; density: "comfortable" | "compact"; sidebar_collapsed: boolean; tour_state: "new" | "dismissed" | "completed"; tour_step: number; tour_version: number }
-export const defaultPreferences: Preferences = { theme: "system", accent: "blue", layout: "overview", density: "comfortable", sidebar_collapsed: false, tour_state: "new", tour_step: 0, tour_version: 1 }
+export type Preferences = { theme: "system" | "light" | "dark"; accent: "blue" | "violet" | "teal" | "indigo" | "plum"; layout: "overview" | "focus"; density: "comfortable" | "compact"; sidebar_collapsed: boolean; text_size: "standard" | "large"; motion: "full" | "reduced"; tour_state: "new" | "dismissed" | "completed"; tour_step: number; tour_version: number }
+export const defaultPreferences: Preferences = { theme: "system", accent: "blue", layout: "overview", density: "comfortable", sidebar_collapsed: false, text_size: "standard", motion: "full", tour_state: "new", tour_step: 0, tour_version: 1 }
 type Value = { value: Preferences; loading: boolean; saving: boolean; error: string; update: (patch: Partial<Preferences>) => Promise<boolean>; reload: () => void }
 const Context = createContext<Value | null>(null)
 
@@ -23,7 +23,7 @@ export function WorkspacePreferences({ role, children }: { role: "admin" | "prov
     const controller = new AbortController(), current = ++generation.current
     setLoading(true); setError("")
     void transport<{ data: Preferences }>("workspace-preferences", { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted && generation.current === current) { setValue(result.data); setTheme(result.data.theme) }
+      if (!controller.signal.aborted && generation.current === current) { setValue({ ...defaultPreferences, ...result.data }); setTheme(result.data.theme) }
     }).catch((err: unknown) => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Appearance could not be loaded.") })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); generation.current++ }
@@ -31,8 +31,10 @@ export function WorkspacePreferences({ role, children }: { role: "admin" | "prov
   useEffect(() => {
     document.documentElement.dataset.cozyAccent = value.accent
     document.documentElement.dataset.cozyDensity = value.density
-    return () => { delete document.documentElement.dataset.cozyAccent; delete document.documentElement.dataset.cozyDensity }
-  }, [value.accent, value.density])
+    document.documentElement.dataset.cozyText = value.text_size
+    document.documentElement.dataset.cozyMotion = value.motion
+    return () => { for (const key of ["cozyAccent", "cozyDensity", "cozyText", "cozyMotion"]) delete document.documentElement.dataset[key] }
+  }, [value.accent, value.density, value.text_size, value.motion])
   const update = useCallback(async (patch: Partial<Preferences>) => {
     if (busy.current || loading || error) return false
     busy.current = true; setSaving(true)
@@ -40,7 +42,7 @@ export function WorkspacePreferences({ role, children }: { role: "admin" | "prov
     try {
       const result = await transport<{ data: Preferences }>("workspace-preferences", { method: "PATCH", body: JSON.stringify(patch) })
       if (current !== generation.current) return false
-      setValue(result.data); setTheme(result.data.theme); return true
+      setValue({ ...defaultPreferences, ...result.data }); setTheme(result.data.theme); return true
     } catch (err) { if (current === generation.current) setError(err instanceof Error ? err.message : "Appearance could not be saved."); return false }
     finally { busy.current = false; if (current === generation.current) setSaving(false) }
   }, [transport, loading, error, setTheme])

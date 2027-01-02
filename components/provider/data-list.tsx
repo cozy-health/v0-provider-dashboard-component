@@ -29,18 +29,18 @@ export function useData<T>(path: string, { retainOnReload = false }: { retainOnR
   return { ...visibleLoadState(state, path), reload, revalidate }
 }
 
-export function DataList<T>({ path, empty, render, revision = 0, header, layout = "list" }: { path: string; empty: React.ReactNode; render: (item: T) => React.ReactNode; revision?: number; header?: (items: T[]) => React.ReactNode; layout?: "list" | "grid" }) {
+export function DataList<T>({ path, empty, render, revision = 0, header, layout = "list" }: { path: string; empty: React.ReactNode; render: (item: T) => React.ReactNode; revision?: number; header?: (items: T[]) => React.ReactNode; layout?: "list" | "grid" | "rows" }) {
   return <ListPages<T> key={`${path}:${revision}`} path={path} empty={empty} render={render} header={header} layout={layout} />
 }
-function ListPages<T>({ path, empty, render, header, layout }: { path: string; empty: React.ReactNode; render: (item: T) => React.ReactNode; header?: (items: T[]) => React.ReactNode; layout: "list" | "grid" }) {
+function ListPages<T>({ path, empty, render, header, layout }: { path: string; empty: React.ReactNode; render: (item: T) => React.ReactNode; header?: (items: T[]) => React.ReactNode; layout: "list" | "grid" | "rows" }) {
   const [page, setPage] = useState(1)
   return <PageData<T> key={page} path={path} page={page} setPage={setPage} empty={empty} render={render} header={header} layout={layout} />
 }
-function PageData<T>({ path, page, setPage, empty, render, header, layout }: { path: string; page: number; setPage: (page: number) => void; empty: React.ReactNode; render: (item: T) => React.ReactNode; header?: (items: T[]) => React.ReactNode; layout: "list" | "grid" }) {
+function PageData<T>({ path, page, setPage, empty, render, header, layout }: { path: string; page: number; setPage: (page: number) => void; empty: React.ReactNode; render: (item: T) => React.ReactNode; header?: (items: T[]) => React.ReactNode; layout: "list" | "grid" | "rows" }) {
   const { data, error, loading, reload } = useData<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}page=${page}&per_page=20`)
   if (loading) return <Loading />
   if (error) return <Failure error={error} retry={reload} />
-  return <div className="space-y-4">{data && header?.(data.data)}{!data?.data.length ? <Empty>{empty}</Empty> : <div className={layout === "grid" ? "workspace-resource-grid" : "space-y-3"}>{data.data.map((item, i) => <div className="min-w-0" key={i}>{render(item)}</div>)}</div>}
+  return <div className="space-y-4">{data && header?.(data.data)}{!data?.data.length ? <Empty>{empty}</Empty> : <div className={layout === "grid" ? "workspace-resource-grid" : layout === "rows" ? "provider-rows" : "space-y-3"}>{data.data.map((item, i) => <div className="min-w-0" key={i}>{render(item)}</div>)}</div>}
     {data && data.last_page > 1 && <div className="flex flex-wrap items-center justify-between gap-3"><Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="order-first w-full text-center text-sm text-muted-foreground sm:order-none sm:w-auto">Page {data.current_page} of {data.last_page} · {data.total} records</span><Button variant="outline" disabled={page >= data.last_page} onClick={() => setPage(page + 1)}>Next</Button></div>}
   </div>
 }

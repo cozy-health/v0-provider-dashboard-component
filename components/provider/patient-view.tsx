@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { ArrowLeft, RotateCw } from "lucide-react"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts"
 import { api, Client, Mood, Journal, type Page, Assessment, Note, Assignment, Resource, type JournalCopy } from "@/lib/provider-api"
 import { Button } from "@/components/ui/button"
@@ -28,16 +29,16 @@ function JournalCopies({ path }: { path: string }) {
   if (loading) return <Loading />
   if (error) return <Failure error={error} retry={reload} />
   if (!data?.data.length) return <p className="provider-sub mt-3">No journal copies have been sent to you.</p>
-  return <>{data.data.slice(0, 3).map(copy => <div className="mt-3" key={copy.id}><p className="text-sm font-semibold">{copy.title || "Journal entry"}</p><p className="provider-sub">Journal copy · {copy.word_count != null ? `${copy.word_count} words` : "Voice entry"}</p><SharedJournalReview conversationId={copy.conversation_id} shareId={String(copy.id)} /></div>)}</>
+  return <>{data.data.slice(0, 3).map(copy => <SharedJournalReview key={copy.id} conversationId={copy.conversation_id} shareId={String(copy.id)} row={{ title: copy.title || "Journal entry", meta: `Journal copy · ${copy.word_count != null ? `${copy.word_count} words` : "Voice entry"}` }} />)}</>
 }
 function LatestAssessments({ path }: { path: string }) {
   const { data, loading, error, reload } = useData<Page<Assessment>>(`${path}?page=1&per_page=3`)
   if (loading) return <Loading />
   if (error) return <Failure error={error} retry={reload} />
-  return <>{data?.data.map(entry => <div className="mt-3 border-t pt-3" key={entry.id}><p className="text-sm font-semibold capitalize">{entry.quiz_slug.replaceAll("-", " ")}</p><p className="provider-sub">Score {entry.score}{entry.interpretation ? ` · ${entry.interpretation}` : ""}</p></div>)}</>
+  return <>{data?.data.map(entry => <div className="provider-share" key={entry.id}><span><b className="capitalize">{entry.quiz_slug.replaceAll("-", " ")}</b><small>Score {entry.score}{entry.interpretation ? ` · ${entry.interpretation}` : ""}</small></span></div>)}</>
 }
 
-export function PatientView({ id, back, message }: { id: number; back: () => void; message: () => void }) {
+export function PatientView({ id, back, message, named }: { id: number; back: () => void; message: () => void; named?: (name: string) => void }) {
   const { data: client, error, loading, reload, revalidate } = useData<Client>(`clients/${id}`)
   const [activeTab, setActiveTab] = useState("insights")
   // Kept here so a half-written note survives a tab switch.
@@ -53,13 +54,15 @@ export function PatientView({ id, back, message }: { id: number; back: () => voi
     document.addEventListener("visibilitychange", refresh)
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh) }
   }, [revalidate])
+  const name = client?.name
+  useEffect(() => { if (name) named?.(name) }, [name, named])
   async function report() {
     setBusy(true)
     try { const result = await api<{ report: { id: number } }>("reports", { method: "POST", body: JSON.stringify({ user_id: id }) }); setReportId(result.report.id); toast.success("Report generated.") }
     catch (err) { toast.error((err as Error).message) } finally { setBusy(false) }
   }
   const off = client ? Object.entries(client.consent_flags).filter(([, shared]) => !shared).map(([type]) => type) : []
-  return <div className="space-y-5"><div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" onClick={back}>Back to patients</Button><Button variant="ghost" size="sm" onClick={reload}>Refresh sharing</Button></div>
+  return <div className="space-y-5"><div className="provider-page-actions"><Button variant="ghost" size="sm" onClick={back}><ArrowLeft aria-hidden="true" />Back to patients</Button><Button variant="ghost" size="sm" onClick={reload}><RotateCw aria-hidden="true" />Refresh sharing</Button></div>
     {loading ? <Loading /> : error ? <Failure error={error} retry={reload} /> : client && <>
       <header className="dashboard-page-heading flex flex-wrap items-center gap-3">
         <div className="mr-auto min-w-0"><h1 className="break-words">{client.name}</h1><p className="mt-1 text-sm text-muted-foreground">Patient #{id} · {off.length ? `Not shared: ${off.join(", ")}` : "Shares everything"} · connected {new Date(client.linked_at).toLocaleDateString()}</p></div>
